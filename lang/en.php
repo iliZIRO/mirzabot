@@ -3743,6 +3743,7 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'wheelLuck' => '🎲 Wheel of fortune',
                 'zarinPal' => '🟡 ZarinPal',
                 'variza' => '💳 Variza (auto card-to-card)',
+                        'vasetane' => '💳 Vasetane',
         ],
         'keyboard' => [
                 'abangatewayCopyRial' => 'Copy amount in Rial',
@@ -4200,6 +4201,10 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'yesterday' => '☀️ Yesterday',
                 'zarinPalGateway' => 'ZarinPal',
                 'varizaGateway' => 'Variza',
+                'vasetaneGateway' => 'Vasetane',
+                'vasetaneApiKey' => 'Vasetane API Key',
+                'vasetaneApiSecret' => 'Vasetane API Secret',
+                'vasetaneWebhookSecret' => 'Vasetane Webhook Secret',
                 'zarinPalMerchant' => 'ZarinPal merchant',
                 'varizaApiToken' => 'Variza API token',
                 'varizaWebhookSecret' => 'Variza webhook secret',

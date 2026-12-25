@@ -218,6 +218,14 @@ $keyboardzarinpal = json_encode([
         [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => "paygwlist"]],
     ]
 ]);
+$keyboardvasetane = json_encode([
+    'inline_keyboard' => [
+        [['text' => $textbotlang['keyboard']['vasetaneApiKey'], 'callback_data' => "paygwopt-vasetaneApiKey"]],
+        [['text' => $textbotlang['keyboard']['vasetaneApiSecret'], 'callback_data' => "paygwopt-vasetaneApiSecret"]],
+        [['text' => $textbotlang['keyboard']['vasetaneWebhookSecret'], 'callback_data' => "paygwopt-vasetaneWebhookSecret"]],
+        [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => "paygwlist"]],
+    ]
+]);
 $keyboardvariza = json_encode([
     'inline_keyboard' => [
         [['text' => $textbotlang['keyboard']['varizaApiToken'], 'callback_data' => "paygwopt-varizaApiToken"], ['text' => $textbotlang['keyboard']['varizaWebhookSecret'], 'callback_data' => "paygwopt-varizaWebhookSecret"]],
@@ -339,6 +347,17 @@ if (
 ) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['variza'], 'callback_data' => "variza"]
+    ];
+}
+$vasetaneStatus = getPaySettingValue('vasetane_status', 'offvasetane');
+if (
+    $vasetaneStatus === 'onvasetane'
+    && trim((string) getPaySettingValue('vasetane_api_key', '')) !== ''
+    && trim((string) getPaySettingValue('vasetane_api_secret', '')) !== ''
+    && trim((string) getPaySettingValue('vasetane_webhook_secret', '')) !== ''
+) {
+    $step_payment['inline_keyboard'][] = [
+        ['text' => $textbotlang['textbot']['vasetane'], 'callback_data' => 'vasetane']
     ];
 }
 if (intval($paymentsstartelegram) == 1) {
@@ -1513,6 +1532,7 @@ $paymentGateways = [
     'aqayepardakht' => ['label' => $textbotlang['keyboard']['aqayePardakhtGateway'], 'setting' => 'statusaqayepardakht', 'on' => 'onaqayepardakht', 'off' => 'offaqayepardakht', 'keyboard' => $aqayepardakht],
     'zarinpal' => ['label' => $textbotlang['keyboard']['zarinPalGateway'], 'setting' => 'zarinpalstatus', 'on' => 'onzarinpal', 'off' => 'offzarinpal', 'keyboard' => $keyboardzarinpal],
     'variza' => ['label' => $textbotlang['keyboard']['varizaGateway'], 'setting' => 'variza_status', 'on' => 'onvariza', 'off' => 'offvariza', 'keyboard' => $keyboardvariza],
+    'vasetane' => ['label' => $textbotlang['keyboard']['vasetaneGateway'], 'setting' => 'vasetane_status', 'on' => 'onvasetane', 'off' => 'offvasetane', 'keyboard' => $keyboardvasetane],
     'digi' => ['label' => $textbotlang['keyboard']['cryptoOfflinePayment'], 'setting' => 'digistatus', 'on' => 'ondigi', 'off' => 'offdigi', 'keyboard' => $tronnowpayments],
     'star' => ['label' => 'Star Telegram', 'setting' => 'statusstar', 'on' => '1', 'off' => '0', 'keyboard' => $Startelegram],
 ];

@@ -4872,7 +4872,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     update("user", "Processing_value", $balancelast, "id", $from_id);
     sendmessage($from_id, $textbotlang['users']['Balance']['selectPayment'], $step_payment, 'HTML');
     step('get_step_payment', $from_id);
-} elseif (in_array($user['step'], ["get_step_payment", "get_step_payment_buy", "get_step_payment_service"]) && in_array($datain, ["cart_to_offline", "aqayepardakht", "zarinpal", "variza", "nowpayment", "iranpay1", "iranpay2", "iranpay4", "iranpay3", "digitaltron", "startelegrams"])) {
+} elseif (in_array($user['step'], ["get_step_payment", "get_step_payment_buy", "get_step_payment_service"]) && in_array($datain, ["cart_to_offline", "aqayepardakht", "zarinpal", "variza", "vasetane", "nowpayment", "iranpay1", "iranpay2", "iranpay4", "iranpay3", "digitaltron", "startelegrams"])) {
     if ($user['step'] == "get_step_payment_buy") {
         $pending_order = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
         if ($pending_order == false || $pending_order['Status'] != "unpaid") {
@@ -5115,6 +5115,54 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         sendGatewayTutorial($from_id, "helpvariza");
         $message_id = sendmessage($from_id, $textnowpayments, $paymentkeyboard, 'HTML');
         updatePaymentMessageId($message_id, $randomString);
+    } elseif ($datain == "vasetane") {
+        $amountToman = (int) $user['Processing_value'];
+        $minAmount = (int) getPaySettingValue('minbalancevasetane', '5000');
+        $maxAmount = (int) getPaySettingValue('maxbalancevasetane', '0');
+        if ($amountToman < max(1, $minAmount) || ($maxAmount > 0 && $amountToman > $maxAmount)) {
+            $maxbalanceText = $maxAmount > 0 ? number_format($maxAmount) : 'بدون سقف';
+            sendmessage($from_id, "حداقل شارژ {$minAmount} تومان است. حداکثر: {$maxbalanceText} تومان.", null, 'HTML');
+            return;
+        }
+        $randomString = bin2hex(random_bytes(12));
+        $dateacc = date('Y/m/d H:i:s');
+        $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method) VALUES (?,?,?,?,?,?)");
+        $stmt->execute([$from_id, $randomString, $dateacc, $amountToman, 'Unpaid', 'vasetane']);
+        $pay = createPayVasetane($amountToman, $randomString);
+        if (empty($pay['template_id']) || empty($pay['payment_url'])) {
+            error_log("Vasetane create payment failed for {$randomString}: " . json_encode($pay, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            $pdo->prepare("DELETE FROM payment_report WHERE id_order = ? AND Payment_Method = 'vasetane' AND payment_Status = 'Unpaid'")->execute([$randomString]);
+            sendmessage($from_id, $textbotlang['users']['Balance']['errorLinkPayment'], $keyboard, 'HTML');
+            step('home', $from_id);
+            return;
+        }
+        $stmt = $pdo->prepare("UPDATE payment_report SET dec_not_confirmed = ? WHERE id_order = ? AND Payment_Method = 'vasetane' AND payment_Status = 'Unpaid'");
+        $stmt->execute([$pay['template_id'], $randomString]);
+        if ($stmt->rowCount() !== 1) {
+            error_log("Vasetane template ID could not be stored for order {$randomString}");
+            $pdo->prepare("DELETE FROM payment_report WHERE id_order = ? AND Payment_Method = 'vasetane' AND payment_Status = 'Unpaid'")->execute([$randomString]);
+            sendmessage($from_id, $textbotlang['users']['Balance']['errorLinkPayment'], $keyboard, 'HTML');
+            step('home', $from_id);
+            return;
+        }
+        $orderStep = $user['step'];
+        linkPaymentToOrder($randomString, $user);
+        $linkedOrder = paymentOrder($randomString);
+        $linkFailed = ($orderStep === 'get_step_payment_buy' && empty($linkedOrder['invoice']))
+            || ($orderStep === 'get_step_payment_service' && empty($linkedOrder['service']));
+        if ($linkFailed) {
+            error_log("Vasetane order link failed for {$randomString}");
+            $pdo->prepare("DELETE FROM payment_report WHERE id_order = ? AND Payment_Method = 'vasetane' AND payment_Status = 'Unpaid'")->execute([$randomString]);
+            sendmessage($from_id, $textbotlang['users']['Balance']['errorLinkPayment'], $keyboard, 'HTML');
+            step('home', $from_id);
+            return;
+        }
+        $paymentkeyboard = json_encode(['inline_keyboard' => [[
+            ['text' => $textbotlang['users']['Balance']['payments'], 'url' => $pay['payment_url']]
+        ]]]);
+        $invoiceText = "🧾 فاکتور شارژ کیف پول ایجاد شد.\n\nمبلغ: " . number_format($amountToman) . " تومان\nکد سفارش: <code>{$randomString}</code>\n\nبرای پرداخت روی دکمه زیر بزنید. پس از تأیید واسطانه، کیف پول شما خودکار شارژ می‌شود.";
+        $messageId = sendmessage($from_id, $invoiceText, $paymentkeyboard, 'HTML');
+        updatePaymentMessageId($messageId, $randomString);
     } elseif ($datain == "nowpayment") {
         $rates = rate_arze();
         if ($rates === null) {
