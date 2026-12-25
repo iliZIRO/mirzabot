@@ -64,6 +64,7 @@ $backmenu_register(["marchent_floypay"], $Swapinokey);
 $backmenu_register(["apiiranpay"], $iranpaykeyboard);
 $backmenu_register(["apiiranpay4", "endpointiranpay4", "getdailyiranpay4"], $abangatewaykeyboard);
 $backmenu_register(["variza_api_token", "variza_webhook_secret"], $keyboardvariza);
+$backmenu_register(["vasetane_api_key", "vasetane_api_secret", "vasetane_webhook_secret"], $keyboardvasetane);
 $backmenu_register([
     "addchannelid", "limit_usertest_allusers", "getimagebackgroundqr", "getpricereqagent",
     "getcronvolumere", "on_hold_day", "getdaycron", "getvolumewarn", "getdaywarn", "getlowbalancealert", "getsessiontimeout"
@@ -2135,6 +2136,33 @@ elseif ($datain == "systemsms") {
 } elseif ($user['step'] == "merchant_zarinpal") {
     sendmessage($from_id, $textbotlang['Admin']['SettingnowPayment']['saveApi'], $keyboardzarinpal, 'HTML');
     config_set('pay', "merchant_zarinpal", $text);
+    step('home', $from_id);
+} elseif ($text == $textbotlang['keyboard']['vasetaneApiKey'] && $adminrulecheck['rule'] == 'administrator') {
+    $isConfigured = trim((string) (config_get('pay', 'vasetane_api_key') ?? '')) !== '';
+    $status = $isConfigured ? 'ثبت شده (مقدار محرمانه نمایش داده نمی‌شود)' : 'ثبت نشده';
+    sendmessage($from_id, "API Key واسطانه را ارسال کنید. وضعیت فعلی: {$status}", $backadmin, 'HTML');
+    step('vasetane_api_key', $from_id);
+} elseif ($user['step'] == 'vasetane_api_key') {
+    config_set('pay', 'vasetane_api_key', trim($text));
+    sendmessage($from_id, 'API Key ذخیره شد.', $keyboardvasetane, 'HTML');
+    step('home', $from_id);
+} elseif ($text == $textbotlang['keyboard']['vasetaneApiSecret'] && $adminrulecheck['rule'] == 'administrator') {
+    $isConfigured = trim((string) (config_get('pay', 'vasetane_api_secret') ?? '')) !== '';
+    $status = $isConfigured ? 'ثبت شده (مقدار محرمانه نمایش داده نمی‌شود)' : 'ثبت نشده';
+    sendmessage($from_id, "API Secret واسطانه را ارسال کنید. وضعیت فعلی: {$status}", $backadmin, 'HTML');
+    step('vasetane_api_secret', $from_id);
+} elseif ($user['step'] == 'vasetane_api_secret') {
+    config_set('pay', 'vasetane_api_secret', trim($text));
+    sendmessage($from_id, 'API Secret ذخیره شد.', $keyboardvasetane, 'HTML');
+    step('home', $from_id);
+} elseif ($text == $textbotlang['keyboard']['vasetaneWebhookSecret'] && $adminrulecheck['rule'] == 'administrator') {
+    $isConfigured = trim((string) (config_get('pay', 'vasetane_webhook_secret') ?? '')) !== '';
+    $status = $isConfigured ? 'ثبت شده (مقدار محرمانه نمایش داده نمی‌شود)' : 'ثبت نشده';
+    sendmessage($from_id, "Webhook Secret واسطانه را ارسال کنید. وضعیت فعلی: {$status}", $backadmin, 'HTML');
+    step('vasetane_webhook_secret', $from_id);
+} elseif ($user['step'] == 'vasetane_webhook_secret') {
+    config_set('pay', 'vasetane_webhook_secret', trim($text));
+    sendmessage($from_id, 'Webhook Secret ذخیره شد.', $keyboardvasetane, 'HTML');
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['varizaApiToken'] && $adminrulecheck['rule'] == "administrator") {
     $PaySetting = config_get('pay', "variza_api_token");
@@ -4770,7 +4798,20 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     $gatewayStatusText = $textbotlang['Admin']['Status'][$gatewayIsOn ? 'statuson' : 'statusoff'];
     $gatewayRows = json_decode($gateway['keyboard'], true)['inline_keyboard'];
     array_unshift($gatewayRows, [['text' => $gatewayStatusText, 'callback_data' => "paygwtoggle-$gatewayKey"]]);
-    Editmessagetext($from_id, $message_id, sprintf($textbotlang['Admin']['gateway']['detail'], $gateway['label'], $gatewayStatusText), json_encode(['inline_keyboard' => $gatewayRows]));
+    $gatewayDetailText = sprintf($textbotlang['Admin']['gateway']['detail'], $gateway['label'], $gatewayStatusText);
+    if ($gatewayKey === 'vasetane') {
+        $webhookHost = trim((string) ($domainhosts ?? ''));
+        $webhookHost = preg_replace('~^https?://~i', '', $webhookHost);
+        $webhookHost = trim((string) $webhookHost, "/ \t\n\r\0\x0B");
+        if ($webhookHost !== '' && filter_var('https://' . $webhookHost, FILTER_VALIDATE_URL)) {
+            $gatewayDetailText .= "\n\nAPI Base: https://api.vasetane.ir"
+                . "\nWebhook: https://{$webhookHost}/payment/vasetane_webhook.php";
+        } else {
+            $gatewayDetailText .= "\n\nAPI Base: https://api.vasetane.ir\nWebhook: دامنه در config.php معتبر نیست؛ ابتدا دامنه را تنظیم کنید.";
+        }
+        $gatewayDetailText .= "\nربات واسطانه: https://t.me/vastanebot";
+    }
+    Editmessagetext($from_id, $message_id, $gatewayDetailText, json_encode(['inline_keyboard' => $gatewayRows]));
 } elseif ($text == $textbotlang['keyboard']['feeStatusIranPay2'] && $adminrulecheck['rule'] == "administrator") {
     $feeStatusNow = config_get('pay', "feestatusternado") ?? 'offfeeternado';
     $feeStatusNew = ($feeStatusNow === 'onfeeternado') ? 'offfeeternado' : 'onfeeternado';

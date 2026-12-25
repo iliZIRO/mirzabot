@@ -845,6 +845,7 @@ function statsOverallText()
         'cart to cart' => $textbotlang['textbot']['cartToCart'],
         'aqayepardakht' => $textbotlang['textbot']['aqayePardakht'],
         'zarinpal' => $textbotlang['textbot']['zarinPal'],
+        'vasetane' => $textbotlang['textbot']['vasetane'],
         'arze digital offline' => $textbotlang['textbot']['nowPaymentTron'],
         'Currency Rial 1' => $textbotlang['textbot']['iranPay2'],
         'Currency Rial 2' => $textbotlang['textbot']['iranPay3'],
@@ -1344,10 +1345,17 @@ function DirectPayment($order_id, $image = 'images.jpg')
             'type' => 'buy'
         );
         $invoiceStatusBefore = $get_invoice['Status'] ?? null;
-        $claimInvoice = $pdo->prepare("UPDATE invoice SET Status = 'active' WHERE id_invoice = ? AND Status <> 'active'");
-        $claimInvoice->execute([$get_invoice['id_invoice']]);
+        $isVasetanePayment = (($Payment_report['Payment_Method'] ?? '') === 'vasetane');
+        $claimStatus = $isVasetanePayment ? 'processing' : 'active';
+        $claimInvoice = $pdo->prepare("UPDATE invoice SET Status = ? WHERE id_invoice = ? AND Status NOT IN ('active', 'processing')");
+        $claimInvoice->execute([$claimStatus, $get_invoice['id_invoice']]);
         clearSelectCache('invoice');
         if ($claimInvoice->rowCount() === 0) {
+            // A Vasetane order already in processing is an indeterminate operation;
+            // never turn it into wallet credit because a webhook was retried.
+            if ($isVasetanePayment && $invoiceStatusBefore === 'processing') {
+                return;
+            }
             addBalance($Balance_id['id'], $orderPrice);
             sendmessage($Balance_id['id'], sprintf($textbotlang['users']['Balance']['addedNotice5'], number_format($orderPrice)), $keyboard, 'HTML');
             return;
@@ -1373,6 +1381,10 @@ function DirectPayment($order_id, $image = 'images.jpg')
                 ]);
             }
             return;
+        }
+        if ($isVasetanePayment) {
+            $pdo->prepare("UPDATE invoice SET Status = 'active' WHERE id_invoice = ? AND Status = 'processing'")->execute([$get_invoice['id_invoice']]);
+            clearSelectCache('invoice');
         }
         $Shoppinginfo = json_encode([
             'inline_keyboard' => [
@@ -1520,6 +1532,10 @@ function DirectPayment($order_id, $image = 'images.jpg')
             }
         }
     } elseif ($orderType == "extend_user") {
+        if (($Payment_report['Payment_Method'] ?? '') === 'vasetane') {
+            $pdo->prepare("UPDATE service_other SET status = 'processing' WHERE id = ? AND status = 'unpaid'")->execute([$service_order['id']]);
+            clearSelectCache('service_other');
+        }
         $balanceformatsell = number_format(select("user", "Balance", "id", $Balance_id['id'], "select")['Balance'], 0);
         $usernamepanel = $service_order['username'];
         $codeproduct = $serviceParams['code_product'] ?? null;
@@ -1622,6 +1638,10 @@ function DirectPayment($order_id, $image = 'images.jpg')
             }
         }
     } elseif ($orderType == "extra_user") {
+        if (($Payment_report['Payment_Method'] ?? '') === 'vasetane') {
+            $pdo->prepare("UPDATE service_other SET status = 'processing' WHERE id = ? AND status = 'unpaid'")->execute([$service_order['id']]);
+            clearSelectCache('service_other');
+        }
         $usernamepanel = $service_order['username'];
         $volume = $serviceParams['volume_value'] ?? 0;
         $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
@@ -1679,6 +1699,10 @@ function DirectPayment($order_id, $image = 'images.jpg')
             ]);
         }
     } elseif ($orderType == "extra_time_user") {
+        if (($Payment_report['Payment_Method'] ?? '') === 'vasetane') {
+            $pdo->prepare("UPDATE service_other SET status = 'processing' WHERE id = ? AND status = 'unpaid'")->execute([$service_order['id']]);
+            clearSelectCache('service_other');
+        }
         $usernamepanel = $service_order['username'];
         $tmieextra = $serviceParams['day'] ?? 0;
         $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
@@ -2811,6 +2835,48 @@ function createPayZarinpal($price, $order_id)
     $response = curl_exec($curl);
     return json_decode($response, true);
 }
+function createPayVasetane(int $amountToman, string $orderId): array
+{
+    $base = 'https://api.vasetane.ir';
+    $apiKey = trim((string) getPaySettingValue('vasetane_api_key', ''));
+    $apiSecret = trim((string) getPaySettingValue('vasetane_api_secret', ''));
+    if ($apiKey === '' || $apiSecret === '') {
+        return ['error' => 'Vasetane credentials are not configured'];
+    }
+    $payload = [
+        'product_name' => 'سفارش ربات میرزا - ' . $orderId,
+        'amount' => $amountToman * 10,
+        'currency' => 'IRR',
+        'expires_in_seconds' => 3600,
+    ];
+    $curl = curl_init();
+    curl_setopt_array($curl, [
+        CURLOPT_URL => $base . '/v1/seller-bot/payments',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'X-Vasetane-Api-Key: ' . $apiKey,
+            'X-Vasetane-Api-Secret: ' . $apiSecret,
+            'Idempotency-Key: mirza-' . $orderId,
+            'Content-Type: application/json',
+            'Accept: application/json',
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+    ]);
+    $raw = curl_exec($curl);
+    $curlError = curl_error($curl);
+    $httpCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    curl_close($curl);
+    if ($raw === false) return ['error' => 'cURL: ' . $curlError];
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) return ['error' => 'Invalid JSON response', 'http_code' => $httpCode];
+    if ($httpCode !== 201 || empty($decoded['template_id']) || empty($decoded['payment_url'])) {
+        return ['error' => 'Vasetane API error', 'http_code' => $httpCode, 'response' => $decoded];
+    }
+    return $decoded;
+}
+
 function createPayVariza($price, $order_id)
 {
     global $domainhosts;

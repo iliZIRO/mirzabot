@@ -3743,6 +3743,7 @@ ID пользователя : %s
                 'wheelLuck' => '🎲 Колесо фортуны',
                 'zarinPal' => '🟡 ZarinPal',
                 'variza' => '💳 Variza (автоматический перевод с карты на карту)',
+                        'vasetane' => '💳 Vasetane',
         ],
         'keyboard' => [
                 'abangatewayCopyRial' => 'Копировать сумму в риалах',
@@ -4200,6 +4201,10 @@ ID пользователя : %s
                 'yesterday' => '☀️ Вчера',
                 'zarinPalGateway' => 'ZarinPal',
                 'varizaGateway' => 'Variza',
+                'vasetaneGateway' => 'Vasetane',
+                'vasetaneApiKey' => 'API Key Vasetane',
+                'vasetaneApiSecret' => 'API Secret Vasetane',
+                'vasetaneWebhookSecret' => 'Webhook Secret Vasetane',
                 'varizaApiToken' => 'API-токен Variza',
                 'varizaWebhookSecret' => 'Webhook-секрет Variza',
                 'cashbackVariza' => 'Кэшбэк Variza',
